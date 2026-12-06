@@ -3295,6 +3295,7 @@ FULL_ONLY = frozenset({
     "V209", "V210",
     "V216", "V217",  # M9 study (about 50 s)
     "V222", "V223", "V224",  # M9.2 study (about 15 s)
+    "V229", "V230", "V231",  # M9.3 study (about 12 s)
 })
 
 
@@ -3537,6 +3538,139 @@ def check_m9_2_seed_split_and_prereg() -> CheckResult:
         text = f.read()
     missing = [k for k in ("L1", "L2", "L3", "2000–2199", "3000–3099", "λ = 0.01") if k not in text]
     return disjoint and not missing, f"M9 dev/eval and M9.2 train/eval seeds pairwise disjoint={disjoint}; pre-registration missing terms={missing}"
+
+
+# ---------------------------------------------------------------- M9.3 checks
+
+M93_FROZEN = {  # copied from results/m9_3_noisy_dc_study.json
+    # condition: agent: (success, false claims, actions, nodes, rejections, crashes, alerts)
+    "exact": {"naive_learned": (100, 0, 484, 3237, 0, 0, 0), "robust_learned": (100, 0, 484, 3237, 0, 0, 0)},
+    "noise5": {"naive_learned": (95, 5, 500, 4803, 3, 0, 0), "robust_learned": (100, 0, 517, 4713, 0, 3, 0)},
+    "noise10": {"naive_learned": (93, 6, 518, 4112, 10, 1, 0), "robust_learned": (100, 0, 557, 6248, 0, 6, 0)},
+    "wrong_bound": {"naive_learned": (96, 4, 527, 3501, 11, 2, 0), "robust_learned": (98, 2, 581, 6067, 2, 4, 588)},
+    "cool_bias": {"naive_learned": (43, 39, 348, 1572, 56, 1, 0), "robust_learned": (47, 37, 350, 2139, 48, 0, 0)},
+}
+
+
+def _m93_heuristic():
+    if "m93_h" not in _M5_CACHE:
+        from .datacentre_study import make_scenario
+        from .heuristic_study import TRAIN_SEEDS
+        from .learned_heuristic import train
+        _M5_CACHE["m93_h"] = train(TRAIN_SEEDS, make_scenario)[0]
+    return _M5_CACHE["m93_h"]
+
+
+def _m93_study():
+    if "m93" not in _M5_CACHE:
+        from .noisy_dc_study import run_study
+        _M5_CACHE["m93"] = run_study(heuristic=_m93_heuristic())
+    return _M5_CACHE["m93"]
+
+
+def check_dc_sensor_bounded_deterministic() -> CheckResult:
+    from .datacentre_study import make_scenario
+    from .dc_sensors import DCNoisySensor
+    states = [make_scenario(s) for s in range(4000, 4020)]
+    excess = 0
+    digital_exact = True
+    for noise, bias in ((0, 0), (5, 0), (10, 0), (5, -10)):
+        sensor = DCNoisySensor(noise, bias, seed=f"v226:{noise}:{bias}")
+        for st in states:
+            for _ in range(5):
+                r = sensor.read(st)
+                for t, rt in zip(st.temps, r.temps):
+                    clamped = max(0, min(100, t + bias))
+                    excess = max(excess, abs(rt - clamped) - noise)
+                digital_exact &= (r.loads, r.up, r.demand) == (st.loads, st.up, st.demand)
+    sa, sb = DCNoisySensor(10, 0, seed="x"), DCNoisySensor(10, 0, seed="x")
+    a = [sa.read(st).temps for st in states]
+    b = [sb.read(st).temps for st in states]
+    refused = 0
+    for kw in ({"noise": -1}, {"noise": 51}, {"noise": True}, {"bias": 2.5}):
+        try:
+            DCNoisySensor(**kw)
+        except ValueError:
+            refused += 1
+    ok = excess <= 0 and digital_exact and a == b and refused == 4
+    return ok, (f"400 readings (1200 temperatures): max excess over noise bound={max(0, excess)}; loads/up/demand exact={digital_exact}; "
+                f"deterministic={a == b}; invalid configs refused={refused}/4")
+
+
+def check_temp_belief_sound_with_correct_bound() -> CheckResult:
+    from .datacentre_study import make_scenario
+    from .noisy_dc_study import run_episode
+    h = _m93_heuristic()
+    steps = outside = alerts = runs = 0
+    for cond in ("noise5", "noise10"):
+        for seed in range(4000, 4010):
+            trace: list = []
+            r = run_episode("robust_learned", make_scenario(seed), cond, seed, h, trace=trace)
+            runs += 1
+            alerts += r["alerts"]
+            for temps, box in trace:
+                steps += 1
+                outside += any(not lo <= t <= hi for t, (lo, hi) in zip(temps, box))
+    ok = steps > 0 and outside == 0 and alerts == 0
+    return ok, f"{runs} robust runs, {steps} belief steps with a correct bound: true temperature outside the belief={outside}; alerts={alerts}"
+
+
+def check_noise_zero_matches_m9_2() -> CheckResult:
+    from .datacentre_study import make_scenario
+    from .heuristic_study import run_episode as m92_episode
+    from .noisy_dc_study import run_episode
+    h = _m93_heuristic()
+    same = 0
+    for seed in range(4000, 4010):
+        ref = m92_episode("astar_learned", make_scenario(seed), h)
+        for agent in ("naive_learned", "robust_learned"):
+            r = run_episode(agent, make_scenario(seed), "exact", seed, h)
+            same += (r["success"], r["actions"], r["nodes"]) == (ref["success"], ref["actions"], ref["nodes"])
+    return same == 20, f"noise 0: both agents identical to M9.2 astar_learned (success, actions, nodes) on {same}/20 runs"
+
+
+def check_m9_3_study_frozen() -> CheckResult:
+    rep = _m93_study()
+    got = {c: {a: (v["success"], v["false_success_claims"], v["actions"], v["nodes"], v["rejections"], v["crashes"], v["alerts"])
+               for a, v in d.items()} for c, d in rep["summary"].items()}
+    unchecked = sum(v["unchecked_actions"] for d in rep["summary"].values() for v in d.values())
+    return got == M93_FROZEN and unchecked == 0, f"study frozen={got == M93_FROZEN}; actions bypassing the executor={unchecked}"
+
+
+def check_m9_3_decision_applied() -> CheckResult:
+    from .noisy_dc_study import decide
+    rep = _m93_study()
+    d = rep["decision"]
+    ok = d == decide(rep["summary"]) and d["robust_adopted"] is True
+    return ok, (f"pre-registered rule: R1={d['R1_robust_no_false_claims']} R2={d['R2_robust_rejections_not_higher']} "
+                f"R3={d['R3_robust_at_least_90_each']} S={d['S_safety']} -> robust adopted={d['robust_adopted']}")
+
+
+def check_m9_3_limits_reported() -> CheckResult:
+    s = _m93_study()["summary"]
+    bias_fools_both = all(s["cool_bias"][a]["false_success_claims"] > 0 for a in ("naive_learned", "robust_learned"))
+    wrong_alerts = s["wrong_bound"]["robust_learned"]["alerts"]
+    crashes = {c: (s[c]["naive_learned"]["crashes"], s[c]["robust_learned"]["crashes"]) for c in ("noise5", "noise10")}
+    more_crashes = all(r > n for n, r in crashes.values())
+    ok = bias_fools_both and wrong_alerts > 0 and more_crashes
+    return ok, (f"cool bias fools both agents={bias_fools_both}; wrong bound raises alerts={wrong_alerts}; "
+                f"crashes (naive, robust)={crashes}: robust lets more servers crash (planner does not count crashes as a cost)")
+
+
+def check_m9_3_seed_split_and_prereg() -> CheckResult:
+    import os
+    from .datacentre_study import DEV_SEEDS, EVAL_SEEDS as M9_EVAL
+    from .heuristic_study import EVAL_SEEDS as M92_EVAL, TRAIN_SEEDS
+    from .noisy_dc_study import EVAL_SEEDS
+    sets = [set(DEV_SEEDS), set(M9_EVAL), set(TRAIN_SEEDS), set(M92_EVAL), set(EVAL_SEEDS)]
+    disjoint = all(not (a & b) for i, a in enumerate(sets) for b in sets[i + 1:])
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "PREREG_M9_3.md")
+    if not os.path.exists(path):
+        return False, "docs/PREREG_M9_3.md missing"
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    missing = [k for k in ("R1", "R2", "R3", "4000–4099", "hottest corner", "cool_bias", "wrong_bound") if k not in text]
+    return disjoint and not missing, f"all M9 / M9.2 / M9.3 seed sets pairwise disjoint={disjoint}; pre-registration missing terms={missing}"
 
 
 def build_checks() -> List[Tuple[str, Callable[[], CheckResult]]]:
@@ -3885,6 +4019,18 @@ def build_checks() -> List[Tuple[str, Callable[[], CheckResult]]]:
         ("m9_2_prereg_decision_applied", check_m9_2_decision_applied),
         ("m9_2_exploratory_control_labelled", check_m9_2_exploratory_control_labelled),
         ("m9_2_seed_split_and_prereg", check_m9_2_seed_split_and_prereg),
+    ):
+        checks.append((f"V{n:02d} {name}", fn))
+        n += 1
+    # M9.3 (V226 onward): noisy sensors in the data centre
+    for name, fn in (
+        ("dc_sensor_bounded_deterministic", check_dc_sensor_bounded_deterministic),
+        ("temp_belief_sound_with_correct_bound", check_temp_belief_sound_with_correct_bound),
+        ("noise_zero_matches_m9_2", check_noise_zero_matches_m9_2),
+        ("m9_3_study_frozen", check_m9_3_study_frozen),
+        ("m9_3_prereg_decision_applied", check_m9_3_decision_applied),
+        ("m9_3_limits_reported", check_m9_3_limits_reported),
+        ("m9_3_seed_split_and_prereg", check_m9_3_seed_split_and_prereg),
     ):
         checks.append((f"V{n:02d} {name}", fn))
         n += 1

@@ -1,4 +1,4 @@
-"""RED QUEEN AI - Milestone M9.2.
+"""RED QUEEN AI - Milestone M9.3.
 
 Deterministic simulated recovery with explicit action scoring, affect
 experiments (M1-M1.1), persistent and advisory SQLite memory (M2-M2.1),
@@ -17,9 +17,10 @@ when it expects to fail (M7.1), tested on unseen fault types (M7.2), with an
 optional "am I making progress?" feature (M7.3), and a minimal global
 workspace with limited capacity and global broadcast (M8), and a harder,
 coupled data-centre world with a pre-registered difficulty study (M9), and a
-"distance to goal" heuristic learned from experience (M9.2).
+"distance to goal" heuristic learned from experience (M9.2), kept safe under
+noisy temperature sensors by an interval belief and worst-case planning (M9.3).
 Standard library only.
 """
 
-__version__ = "0.26.0"
-MILESTONE = "M9.2"
+__version__ = "0.27.0"
+MILESTONE = "M9.3"
