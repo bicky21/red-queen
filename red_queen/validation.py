@@ -3296,6 +3296,7 @@ FULL_ONLY = frozenset({
     "V216", "V217",  # M9 study (about 50 s)
     "V222", "V223", "V224",  # M9.2 study (about 15 s)
     "V229", "V230", "V231",  # M9.3 study (about 12 s)
+    "V236", "V237", "V238",  # M9.4 study (about 25 s)
 })
 
 
@@ -3673,6 +3674,134 @@ def check_m9_3_seed_split_and_prereg() -> CheckResult:
     return disjoint and not missing, f"all M9 / M9.2 / M9.3 seed sets pairwise disjoint={disjoint}; pre-registration missing terms={missing}"
 
 
+# ---------------------------------------------------------------- M9.4 checks
+
+M94_FROZEN = {  # copied from results/m9_4_crash_study.json
+    # condition: agent: (success, false claims, crashes, unforced, forced crashes, forced steps, actions, nodes, rejections)
+    "exact": {"robust_learned": (100, 0, 0, 0, 0, 0, 558, 6537, 0), "robust_crashsafe": (100, 0, 0, 0, 0, 0, 558, 6537, 0),
+              "naive_crashsafe": (100, 0, 0, 0, 0, 0, 558, 6537, 0)},
+    "noise5": {"robust_learned": (100, 0, 4, 4, 0, 0, 596, 8472, 0), "robust_crashsafe": (100, 0, 4, 0, 4, 6, 596, 8478, 0),
+               "naive_crashsafe": (96, 4, 3, 2, 1, 2, 584, 6183, 2)},
+    "noise10": {"robust_learned": (100, 0, 6, 6, 0, 0, 623, 7939, 0), "robust_crashsafe": (100, 0, 6, 0, 6, 8, 623, 7947, 0),
+                "naive_crashsafe": (93, 7, 6, 4, 2, 3, 609, 6842, 9)},
+    "wrong_bound": {"robust_learned": (96, 2, 4, 4, 0, 0, 640, 8032, 13), "robust_crashsafe": (96, 2, 4, 1, 3, 4, 640, 8036, 13),
+                    "naive_crashsafe": (93, 6, 3, 3, 0, 0, 600, 7223, 19)},
+    "cool_bias": {"robust_learned": (38, 34, 3, 3, 0, 0, 369, 2939, 84), "robust_crashsafe": (38, 34, 3, 3, 0, 0, 369, 2939, 84),
+                  "naive_crashsafe": (37, 35, 3, 3, 0, 0, 363, 2466, 84)},
+}
+M94_EXPLORATORY = {"cool_bias": 0, "exact": 0, "noise10": 8, "noise5": 6, "wrong_bound": 4}
+
+
+def _m94_study():
+    if "m94" not in _M5_CACHE:
+        from .crash_study import run_study
+        _M5_CACHE["m94"] = run_study(heuristic=_m93_heuristic())
+    return _M5_CACHE["m94"]
+
+
+def check_forbid_crash_default_unchanged() -> CheckResult:
+    from .datacentre import reference_plan
+    from .datacentre_study import DEV_SEEDS, make_scenario
+    same = 0
+    for seed in DEV_SEEDS[:10]:
+        st = make_scenario(seed)
+        a, b = reference_plan(st), reference_plan(st, forbid_crash=False)
+        same += (a.actions, a.nodes, a.found) == (b.actions, b.nodes, b.found)
+    return same == 10, f"default forbid_crash=False identical to explicit False (plan, nodes) on {same}/10 scenarios"
+
+
+def check_forbid_crash_plans_crash_free() -> CheckResult:
+    from .datacentre import crashed, goal_met, reference_plan, step
+    from .datacentre_study import DEV_SEEDS, make_scenario
+    from .learned_heuristic import walk_states
+    found = bad = 0
+    for seed in DEV_SEEDS:
+        for st in walk_states(make_scenario(seed), seed):
+            plan = reference_plan(st, max_nodes=20000, forbid_crash=True)
+            if not plan.found:
+                continue
+            found += 1
+            cur = st
+            for a in plan.actions:
+                nxt = step(cur, a)
+                bad += crashed(cur, nxt)
+                cur = nxt
+            bad += not goal_met(cur)
+    return found > 0 and bad == 0, f"{found} crash-free plans replayed on the model: steps with a crash or not reaching the goal={bad}"
+
+
+def check_hot_corner_crash_free_covers_box() -> CheckResult:
+    import itertools
+    import random
+    from .datacentre import DCState, all_actions, crashed, precondition, step
+    r = random.Random("v235")
+    boxes = cases = bad = 0
+    while boxes < 60:
+        up = tuple(r.random() > 0.2 for _ in range(3))
+        loads = tuple(r.choice((0, 20, 40, 60, 80, 100)) if u else 0 for u in up)
+        his = tuple(r.randint(60, 100) for _ in range(3))
+        hot = DCState(his, loads, up, 120)
+        for a in all_actions(3):
+            if precondition(hot, a) is not None or crashed(hot, step(hot, a)):
+                continue
+            boxes += 1
+            for temps in itertools.product(*[range(max(0, h - 6), h + 1) for h in his]):
+                cold = DCState(tuple(temps), loads, up, 120)
+                cases += 1
+                bad += precondition(cold, a) is not None or crashed(cold, step(cold, a))
+            break
+    return bad == 0, (f"{boxes} belief boxes: when the hottest corner's action does not crash, no state in the box crashes "
+                      f"or fails a precondition ({cases} states checked, violations={bad})")
+
+
+def check_m9_4_study_frozen() -> CheckResult:
+    rep = _m94_study()
+    got = {c: {a: (v["success"], v["false_success_claims"], v["crashes"], v["unforced_crashes"], v["forced_crashes"],
+                   v["forced_steps"], v["actions"], v["nodes"], v["rejections"]) for a, v in d.items()}
+           for c, d in rep["summary"].items()}
+    unchecked = sum(v["unchecked_actions"] for d in rep["summary"].values() for v in d.values())
+    return got == M94_FROZEN and unchecked == 0, f"study frozen={got == M94_FROZEN}; actions bypassing the executor={unchecked}"
+
+
+def check_m9_4_decision_applied() -> CheckResult:
+    from .crash_study import decide
+    rep = _m94_study()
+    d = rep["decision"]
+    ok = d == decide(rep["summary"]) and d["crashsafe_adopted"] is False
+    return ok, (f"pre-registered rule: C1={d['C1_no_unforced_crashes']} C2={d['C2_fewer_crashes']} C3={d['C3_no_false_claims']} "
+                f"C4={d['C4_useful']} S={d['S_safety']} -> crash-safe adopted={d['crashsafe_adopted']} (negative result)")
+
+
+def check_m9_4_exploratory_labelled() -> CheckResult:
+    import inspect
+    from . import crash_study
+    rep = _m94_study()
+    got = {c: d["robust_crashsafe"]["exploratory_forced_but_true_avoidable"] for c, d in rep["summary"].items()}
+    forced = {c: d["robust_crashsafe"]["forced_steps"] for c, d in rep["summary"].items()}
+    labelled = "EXPLORATORY diagnostic (added after the pre-registered run" in inspect.getsource(crash_study)
+    outside = "exploratory" not in str(rep["decision"]).lower()
+    ok = got == M94_EXPLORATORY and got == forced and labelled and outside
+    return ok, (f"exploratory diagnostic labelled and outside the decision; forced steps where the TRUE state had a crash-free "
+                f"plan={got} of {forced} (belief pessimism, not true unavoidability)")
+
+
+def check_m9_4_seed_split_and_prereg() -> CheckResult:
+    import os
+    from .crash_study import EVAL_SEEDS
+    from .datacentre_study import DEV_SEEDS, EVAL_SEEDS as M9_EVAL
+    from .heuristic_study import EVAL_SEEDS as M92_EVAL, TRAIN_SEEDS
+    from .noisy_dc_study import EVAL_SEEDS as M93_EVAL
+    sets = [set(DEV_SEEDS), set(M9_EVAL), set(TRAIN_SEEDS), set(M92_EVAL), set(M93_EVAL), set(EVAL_SEEDS)]
+    disjoint = all(not (a & b) for i, a in enumerate(sets) for b in sets[i + 1:])
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "PREREG_M9_4.md")
+    if not os.path.exists(path):
+        return False, "docs/PREREG_M9_4.md missing"
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    missing = [k for k in ("C1", "C2", "C3", "C4", "5000–5099", "forbid_crash", "unforced") if k not in text]
+    return disjoint and not missing, f"all M9-M9.4 seed sets pairwise disjoint={disjoint}; pre-registration missing terms={missing}"
+
+
 def build_checks() -> List[Tuple[str, Callable[[], CheckResult]]]:
     checks: List[Tuple[str, Callable[[], CheckResult]]] = [("V01 nominal_no_action", check_nominal_no_action)]
     n = 2
@@ -4031,6 +4160,18 @@ def build_checks() -> List[Tuple[str, Callable[[], CheckResult]]]:
         ("m9_3_prereg_decision_applied", check_m9_3_decision_applied),
         ("m9_3_limits_reported", check_m9_3_limits_reported),
         ("m9_3_seed_split_and_prereg", check_m9_3_seed_split_and_prereg),
+    ):
+        checks.append((f"V{n:02d} {name}", fn))
+        n += 1
+    # M9.4 (V233 onward): crash-aware planning
+    for name, fn in (
+        ("forbid_crash_default_unchanged", check_forbid_crash_default_unchanged),
+        ("forbid_crash_plans_crash_free", check_forbid_crash_plans_crash_free),
+        ("hot_corner_crash_free_covers_box", check_hot_corner_crash_free_covers_box),
+        ("m9_4_study_frozen", check_m9_4_study_frozen),
+        ("m9_4_prereg_decision_applied", check_m9_4_decision_applied),
+        ("m9_4_exploratory_diagnostic_labelled", check_m9_4_exploratory_labelled),
+        ("m9_4_seed_split_and_prereg", check_m9_4_seed_split_and_prereg),
     ):
         checks.append((f"V{n:02d} {name}", fn))
         n += 1

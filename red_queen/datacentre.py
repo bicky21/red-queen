@@ -164,6 +164,11 @@ def step(state: DCState, action: str) -> DCState:
     return DCState(tuple(temps), tuple(loads), tuple(up), state.demand)
 
 
+def crashed(before: DCState, after: DCState) -> bool:
+    """True if a server that was up in `before` is down in `after` (M9.4)."""
+    return any(b and not a for b, a in zip(before.up, after.up))
+
+
 def goal_met(state: DCState) -> bool:
     return (all(state.up) and all(t <= GOAL_MAX_TEMP for t in state.temps)
             and all(ld <= GOAL_MAX_LOAD for ld in state.loads) and state.served == state.demand)
@@ -280,10 +285,14 @@ def bfs_plan(start: DCState, allowed_kinds: Sequence[str] = ACTION_KINDS, max_de
 
 
 def reference_plan(start: DCState, allowed_kinds: Sequence[str] = ACTION_KINDS, max_depth: int = 25,
-                   max_nodes: int = 100000, weight: int = 2, heuristic=None) -> DCPlan:
+                   max_nodes: int = 100000, weight: int = 2, heuristic=None, forbid_crash: bool = False) -> DCPlan:
     """Weighted A* (f = g + weight*h) with the goal_distance heuristic. Not
     guaranteed shortest; used as a stronger REFERENCE solver to tell
-    'unsolvable' apart from 'too hard for bounded BFS'."""
+    'unsolvable' apart from 'too hard for bounded BFS'.
+
+    M9.4: with forbid_crash=True the search never expands a successor in which a
+    server that was up is down (in this world that only happens by crashing).
+    Default False, so earlier milestones are unchanged."""
     import heapq
     h = goal_distance if heuristic is None else heuristic  # M9.2: pluggable; default unchanged
     if goal_met(start):
@@ -308,6 +317,8 @@ def reference_plan(start: DCState, allowed_kinds: Sequence[str] = ACTION_KINDS, 
             if precondition(state, a) is not None:
                 continue
             nxt = step(state, a)
+            if forbid_crash and crashed(state, nxt):
+                continue
             ng = g + 1
             if ng < best_g.get(nxt, 1 << 30):
                 best_g[nxt] = ng

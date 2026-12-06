@@ -83,6 +83,8 @@ Safety: 0 actions bypassed the executor, and there were 0 heuristic fallbacks.
 
 **Unexpected finding: worst-case planning lets servers crash.** In the episodes I traced, the robust agent's hottest-case view put a server at 99 when it was truly at 90. In this world, a crash is not a goal violation: a crashed server cools while switched off and can be restarted. The planner only minimises the number of actions. From 99, "let it crash, then restart it" looked cheaper than saving it, so the robust planner **chose** crashes: 3 at ±5, 6 at ±10, vs 0 and 1 for naive. Every such episode still ended in true success. **In a real data centre, a crash is a serious event.** This is a flaw in the M9 world's goal and cost definition, now exposed by worst-case planning. It is not a flaw in the belief itself.
 
+> **Later correction (M9.4, 2026-12-06):** that explanation was incomplete. M9.4 forbade crashes in the planner, and the crashes stayed. At every such step, no crash-free plan existed from the *hottest corner*, yet one did exist from the true state (18 of 18). So the cause is mainly the pessimism of the belief (every server assumed hottest at once), not the planner's costs. See `ENGINEERING_RECORD_M9_4.md`.
+
 ## 7. Limitations
 
 - Only temperature is noisy. Loads and up/down flags are exact.
