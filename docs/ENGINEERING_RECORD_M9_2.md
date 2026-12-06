@@ -1,6 +1,6 @@
 # RED QUEEN AI — Engineering Record, Milestone M9.2
 
-**Version:** 0.26.0 · **Date:** 2026-11-22 · **Status:** build-environment passed; Linux acceptance pending
+**Version:** 0.26.0 · **Date:** 2026-11-22 · **Status:** build-environment passed; Linux acceptance passed (2026-12-06)
 **Outcome: pre-registered result, positive.** RED QUEEN learned its own "distance to goal" estimate from 1,200 labelled states drawn from past episodes, using linear ridge regression on 8 fixed features. On 100 **fresh** data-centre scenarios:
 - planning with the learned estimate solved all 100, the same as the hand-written one;
 - it needed **86% less search** (2,164 vs 15,110 nodes);
@@ -86,15 +86,11 @@ Safety: 0 actions bypassed the executor, and there were 0 heuristic fallbacks.
 
 ## 8. Linux acceptance (user's laptop)
 
-**Pending.** Run in the repository folder:
+**Passed on 2026-12-06** (Ubuntu, HP Victus, Python 3.14), after `git pull` fast-forwarded `5ee0a6a..ffa822f`:
 
-```
-git pull
-python3 -m unittest discover -s tests -v && python3 -m red_queen.validation
-python3 -m red_queen.heuristic_study
-```
-
-M9.2 is accepted when the output shows `Ran 409 tests ... OK` and `225/225 validation checks passed`. The study output should match §6.
+- `Ran 409 tests in 51.128s` then `OK`.
+- `225/225 validation checks passed` (full set, V01-V225).
+- `python3 -m red_queen.heuristic_study`: output **identical** to the build environment, checked with `diff` (learned weights, held-out MAE 0.6298, the four agent rows, the exploratory control at 26,010 nodes, and the decision L1/L2/L3 = True, node ratio 0.1432).
 
 ## 9. Next milestone (candidates)
 

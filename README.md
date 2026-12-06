@@ -384,4 +384,4 @@ results/                          build-environment reports
 | M8 | 378 tests OK, 211/211 checks | **Accepted** 2026-11-05; study output identical (diff); architecture indicator present, functional effect null (pre-registered) |
 | M8.1 | 381 tests OK, 211/211 checks (quick: 156/156) | **Accepted** 2026-11-06; tests 339 s -> 43 s on the laptop |
 | M9 | 395 tests OK, 218/218 checks (quick: 161/161) | **Accepted** 2026-11-22; study output identical (diff); world has room (pre-registered) |
-| M9.2 | 409 tests OK, 225/225 checks (quick: 165/165) | Pending — run step 2 and step 26 |
+| M9.2 | 409 tests OK, 225/225 checks (quick: 165/165) | **Accepted** 2026-12-06; study output identical (diff); learned heuristic useful (pre-registered) |
