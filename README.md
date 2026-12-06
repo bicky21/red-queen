@@ -364,7 +364,7 @@ docs/ENGINEERING_RECORD_M9.md     (accepted on Linux)
 docs/PREREG_M9_2.md               (committed before M9.2 code)
 docs/ENGINEERING_RECORD_M9_2.md   (accepted on Linux)
 docs/PREREG_M9_3.md               (committed before M9.3 code)
-docs/ENGINEERING_RECORD_M9_3.md
+docs/ENGINEERING_RECORD_M9_3.md   (accepted on Linux)
 results/                          build-environment reports
 ```
 
@@ -400,4 +400,4 @@ results/                          build-environment reports
 | M8.1 | 381 tests OK, 211/211 checks (quick: 156/156) | **Accepted** 2026-11-06; tests 339 s -> 43 s on the laptop |
 | M9 | 395 tests OK, 218/218 checks (quick: 161/161) | **Accepted** 2026-11-22; study output identical (diff); world has room (pre-registered) |
 | M9.2 | 409 tests OK, 225/225 checks (quick: 165/165) | **Accepted** 2026-12-06; study output identical (diff); learned heuristic useful (pre-registered) |
-| M9.3 | 421 tests OK, 232/232 checks (quick: 169/169) | Pending — run step 2 and step 27 |
+| M9.3 | 421 tests OK, 232/232 checks (quick: 169/169) | **Accepted** 2026-12-06; study output identical (diff); robust belief agent adopted (pre-registered); crash weakness reported |

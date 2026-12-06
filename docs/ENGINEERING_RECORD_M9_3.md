@@ -1,6 +1,6 @@
 # RED QUEEN AI — Engineering Record, Milestone M9.3
 
-**Version:** 0.27.0 · **Date:** 2026-12-06 · **Status:** build-environment passed; Linux acceptance pending
+**Version:** 0.27.0 · **Date:** 2026-12-06 · **Status:** build-environment passed; Linux acceptance passed (2026-12-06)
 
 **Outcome: pre-registered result, positive, with one unexpected weakness.** With noisy temperature sensors:
 - the agent that trusts its readings (`naive_learned`) sometimes **claims success when a server is still too hot**: 5 times at noise ±5 and 6 times at ±10, out of 100 scenarios each;
@@ -93,15 +93,11 @@ Safety: 0 actions bypassed the executor, and there were 0 heuristic fallbacks.
 
 ## 8. Linux acceptance (user's laptop)
 
-**Pending.** Run in the repository folder:
+**Passed on 2026-12-06** (Ubuntu, HP Victus, Python 3.14), at commit `4c653de`:
 
-```
-git pull
-python3 -m unittest discover -s tests -v && python3 -m red_queen.validation
-python3 -m red_queen.noisy_dc_study
-```
-
-M9.3 is accepted when the output shows `Ran 421 tests ... OK` and `232/232 validation checks passed`. The study output should match §6.
+- `Ran 421 tests in 58.443s` then `OK`.
+- `232/232 validation checks passed` (full set, V01-V232).
+- `python3 -m red_queen.noisy_dc_study`: output **identical** to the build environment, checked with `diff` (every row of the table, the safety line, and the decision R1/R2/R3/S = True, robust adopted).
 
 ## 9. Next milestone (candidates)
 
