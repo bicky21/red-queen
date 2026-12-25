@@ -1,4 +1,4 @@
-# RED QUEEN AI — Milestone M9.4
+# RED QUEEN AI — Milestone M9.5
 
 Deterministic simulated recovery, explicit action scoring, an
 affect-enabled vs affect-disabled comparison, scheduled action faults,
@@ -116,6 +116,12 @@ execution, no real-world actions.
     it could have avoided, but crashes did not go down: from the "everything
     at its hottest" view, no crash-free plan seemed to exist, although from
     the true state one always did. The rule is not adopted (negative result).
+32. Two sensors per server (M9.5, pre-registered in `docs/PREREG_M9_5.md`):
+    combining two independent temperature readings gives a sharper belief.
+    Crashes fell (12 -> 7 over the two noise levels) with 0 false "fixed"
+    claims, and one sensor reading 10 degrees too cool no longer fooled the
+    agent (30 false claims -> 0). Adopted. A bias shared by both sensors
+    still fools it.
 
 Allowed actions (the only ones that can ever run):
 
@@ -270,6 +276,10 @@ git --version
     ```
     python3 -m red_queen.crash_study --output results/m9_4_crash_study.json
     ```
+29. Two-sensor study (M9.5, about 35 seconds):
+    ```
+    python3 -m red_queen.dual_sensor_study --output results/m9_5_dual_sensor_study.json
+    ```
 
 Note: on Linux use `python3`, not `py` (`py` on Linux is an unrelated tool).
 
@@ -332,11 +342,12 @@ red_queen/
   dc_sensors.py    noisy temperature sensor + interval belief for the data centre (M9.3)
   noisy_dc_study.py pre-registered noisy-sensor study, seeds 4000-4099 (M9.3)
   crash_study.py   pre-registered crash-aware planning study, seeds 5000-5099 (M9.4)
-  validation.py    239 validation checks (`--quick`: 173 fast ones, M8.1) (V01-V20 M1, V21-V31 M1.1, V32-V42 M2,
+  dual_sensor_study.py pre-registered two-sensor study, seeds 6000-6099 (M9.5)
+  validation.py    246 validation checks (`--quick`: 177 fast ones, M8.1) (V01-V20 M1, V21-V31 M1.1, V32-V42 M2,
                    V43-V50 M2.1, V51-V63 M3, V64-V73 M3.2, V74-V82 M3.3,
                    V83-V90 M3.4, V91-V100 M3.5, V101-V108 M3.6, V109-V117 M4,
-                   V118-V124 M4.1, V125-V131 M4.2, V132-V141 M5, V142-V148 M5.1, V149-V155 M5.2, V156-V162 M5.3, V163-V169 M5.4, V170-V176 M6, V177-V183 M7, V184-V190 M7.1, V191-V197 M7.2, V198-V204 M7.3, V205-V211 M8, V212-V218 M9, V219-V225 M9.2, V226-V232 M9.3, V233-V239 M9.4)
-tests/             429 unittest tests
+                   V118-V124 M4.1, V125-V131 M4.2, V132-V141 M5, V142-V148 M5.1, V149-V155 M5.2, V156-V162 M5.3, V163-V169 M5.4, V170-V176 M6, V177-V183 M7, V184-V190 M7.1, V191-V197 M7.2, V198-V204 M7.3, V205-V211 M8, V212-V218 M9, V219-V225 M9.2, V226-V232 M9.3, V233-V239 M9.4, V240-V246 M9.5)
+tests/             438 unittest tests
 docs/ENGINEERING_RECORD_M1.md     (accepted on Linux)
 docs/ENGINEERING_RECORD_M1_1.md   (accepted on Linux)
 docs/ENGINEERING_RECORD_M2.md     (accepted on Linux)
@@ -377,6 +388,8 @@ docs/PREREG_M9_3.md               (committed before M9.3 code)
 docs/ENGINEERING_RECORD_M9_3.md   (accepted on Linux)
 docs/PREREG_M9_4.md               (committed before M9.4 code)
 docs/ENGINEERING_RECORD_M9_4.md   (accepted on Linux)
+docs/PREREG_M9_5.md               (committed before M9.5 code)
+docs/ENGINEERING_RECORD_M9_5.md
 results/                          build-environment reports
 ```
 
@@ -414,3 +427,4 @@ results/                          build-environment reports
 | M9.2 | 409 tests OK, 225/225 checks (quick: 165/165) | **Accepted** 2026-12-06; study output identical (diff); learned heuristic useful (pre-registered) |
 | M9.3 | 421 tests OK, 232/232 checks (quick: 169/169) | **Accepted** 2026-12-06; study output identical (diff); robust belief agent adopted (pre-registered); crash weakness reported |
 | M9.4 | 429 tests OK, 239/239 checks (quick: 173/173) | **Accepted** 2026-12-25; study output identical (diff); crash-safe rule not adopted (pre-registered negative result) |
+| M9.5 | 438 tests OK, 246/246 checks (quick: 177/177) | Pending — run step 2 and step 29 |

@@ -64,7 +64,10 @@ class TempBelief:
         self._prev: Optional[DCState] = None  # previous reading (exact loads/up)
 
     def update(self, reading: DCState, executed_action: Optional[str]) -> List[Interval]:
-        obs = observation_box(reading, self.bound)
+        return self._update_with_obs(observation_box(reading, self.bound), reading, executed_action)
+
+    def _update_with_obs(self, obs: List[Interval], reading: DCState,
+                         executed_action: Optional[str]) -> List[Interval]:
         if self.box is None:
             self.box = obs
             self._prev = reading
@@ -104,3 +107,42 @@ class TempBelief:
             else:
                 out.append((min(matches), max(matches)))
         return out
+
+
+def hull_boxes(a: List[Interval], b: List[Interval]) -> List[Interval]:
+    """Smallest box containing both (M9.5)."""
+    return [(min(lo1, lo2), max(hi1, hi2)) for (lo1, hi1), (lo2, hi2) in zip(a, b)]
+
+
+class DualTempBelief(TempBelief):
+    """M9.5: two independent temperature sensors.
+
+    Normal mode intersects the two observation boxes (sound if both sensors are
+    within the bound). If the intersection is empty for any server, the sensors
+    cannot both be right: count a disagreement, LATCH into hull mode for good, and
+    reset this step to the hull (sound if at least one sensor is within the bound).
+    The fused box is then combined with the prediction exactly as in TempBelief.
+    """
+
+    def __init__(self, bound: int) -> None:
+        super().__init__(bound)
+        self.latched = False
+        self.disagreements = 0
+
+    def update_pair(self, reading_a: DCState, reading_b: DCState,
+                    executed_action: Optional[str]) -> List[Interval]:
+        if (reading_a.loads, reading_a.up, reading_a.demand) != (reading_b.loads, reading_b.up, reading_b.demand):
+            raise ValueError("the two readings must agree on exact (digital) values")
+        a, b = observation_box(reading_a, self.bound), observation_box(reading_b, self.bound)
+        reset = False
+        if not self.latched:
+            fused = [(max(lo1, lo2), min(hi1, hi2)) for (lo1, hi1), (lo2, hi2) in zip(a, b)]
+            if any(lo > hi for lo, hi in fused):
+                self.disagreements += 1
+                self.latched = True
+                reset = True
+        if self.latched:
+            fused = hull_boxes(a, b)
+        if reset:
+            self.box = None  # the earlier (intersected) belief may exclude the truth
+        return self._update_with_obs(fused, reading_a, executed_action)

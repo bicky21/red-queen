@@ -3297,6 +3297,7 @@ FULL_ONLY = frozenset({
     "V222", "V223", "V224",  # M9.2 study (about 15 s)
     "V229", "V230", "V231",  # M9.3 study (about 12 s)
     "V236", "V237", "V238",  # M9.4 study (about 25 s)
+    "V243", "V244", "V245",  # M9.5 study (about 35 s)
 })
 
 
@@ -3802,6 +3803,139 @@ def check_m9_4_seed_split_and_prereg() -> CheckResult:
     return disjoint and not missing, f"all M9-M9.4 seed sets pairwise disjoint={disjoint}; pre-registration missing terms={missing}"
 
 
+# ---------------------------------------------------------------- M9.5 checks
+
+M95_FROZEN = {  # copied from results/m9_5_dual_sensor_study.json
+    # condition: agent: (success, false claims, crashes, unforced, forced, actions, nodes, rejections, disagreements)
+    "exact": {"single": (100, 0, 1, 1, 0, 513, 4154, 0, 0), "single_crashsafe": (100, 0, 1, 0, 1, 513, 4155, 0, 0),
+              "dual": (100, 0, 1, 1, 0, 513, 4154, 0, 0), "dual_crashsafe": (100, 0, 1, 0, 1, 513, 4155, 0, 0)},
+    "noise5": {"single": (100, 0, 3, 3, 0, 554, 7609, 0, 0), "single_crashsafe": (100, 0, 2, 0, 2, 550, 7019, 0, 0),
+               "dual": (100, 0, 2, 2, 0, 536, 6082, 0, 0), "dual_crashsafe": (100, 0, 2, 0, 2, 536, 6084, 0, 0)},
+    "noise10": {"single": (100, 0, 9, 9, 0, 614, 8554, 0, 0), "single_crashsafe": (100, 0, 9, 0, 9, 614, 8564, 0, 0),
+                "dual": (100, 0, 5, 5, 0, 573, 7232, 0, 0), "dual_crashsafe": (100, 0, 5, 0, 5, 573, 7237, 0, 0)},
+    "wrong_bound": {"single": (95, 4, 3, 3, 0, 610, 8338, 5, 0), "single_crashsafe": (95, 4, 3, 0, 3, 610, 8341, 5, 0),
+                    "dual": (94, 6, 4, 4, 0, 600, 8095, 0, 99), "dual_crashsafe": (94, 6, 4, 0, 4, 600, 8102, 0, 99)},
+    "A_cool_bias": {"single": (44, 30, 2, 2, 0, 337, 2309, 78, 0), "single_crashsafe": (44, 30, 2, 2, 0, 337, 2309, 78, 0),
+                    "dual": (100, 0, 2, 2, 0, 544, 7144, 0, 100), "dual_crashsafe": (100, 0, 2, 0, 2, 544, 7146, 0, 100)},
+    "common_cool_bias": {"single": (42, 33, 2, 2, 0, 340, 2699, 75, 0),
+                         "single_crashsafe": (42, 33, 2, 2, 0, 340, 2699, 75, 0),
+                         "dual": (38, 35, 2, 2, 0, 322, 2304, 81, 0), "dual_crashsafe": (38, 35, 2, 2, 0, 322, 2304, 81, 0)},
+}
+
+
+def _m95_study():
+    if "m95" not in _M5_CACHE:
+        from .dual_sensor_study import run_study
+        _M5_CACHE["m95"] = run_study(heuristic=_m93_heuristic())
+    return _M5_CACHE["m95"]
+
+
+def check_temp_belief_refactor_unchanged() -> CheckResult:
+    import json
+    import os
+    from .datacentre_study import make_scenario
+    from .noisy_dc_study import run_episode
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "results", "m9_3_noisy_dc_study.json"), encoding="utf-8") as f:
+        rows = json.load(f)["rows"]
+    picked = [r for r in rows if r["agent"] == "robust_learned" and r["condition"] in ("noise10", "wrong_bound")
+              and r["seed"] < 4010]
+    h = _m93_heuristic()
+    keys = ("success", "actions", "nodes", "alerts", "crashes", "stop")
+    same = sum(all(run_episode("robust_learned", make_scenario(r["seed"]), r["condition"], r["seed"], h)[k] == r[k]
+                   for k in keys) for r in picked)
+    return same == len(picked) == 20, f"refactored TempBelief reproduces {same}/{len(picked)} stored M9.3 robust episodes exactly"
+
+
+def check_dual_fusion_unit() -> CheckResult:
+    from .datacentre import DCState
+    from .dc_sensors import DualTempBelief
+    loads, up = (40, 40, 40), (True, True, True)
+    b = DualTempBelief(5)
+    box = b.update_pair(DCState((50, 50, 50), loads, up, 120), DCState((56, 46, 50), loads, up, 120), None)
+    narrowed = box == [(51, 55), (45, 51), (45, 55)]
+    b2 = DualTempBelief(5)
+    b2.update_pair(DCState((50, 50, 50), loads, up, 120), DCState((70, 50, 50), loads, up, 120), None)
+    latched = b2.latched and b2.disagreements == 1 and b2.box == [(45, 75), (45, 55), (45, 55)]
+    b2.update_pair(DCState((50, 50, 50), loads, up, 120), DCState((51, 50, 50), loads, up, 120), "wait")
+    stays = b2.latched and b2.disagreements == 1
+    refused = False
+    try:
+        b2.update_pair(DCState((50, 50, 50), loads, up, 120), DCState((50, 50, 50), (40, 40, 0), up, 120), "wait")
+    except ValueError:
+        refused = True
+    ok = narrowed and latched and stays and refused
+    return ok, (f"intersection narrows={narrowed}; disjoint boxes -> disagreement + hull latch={latched}; "
+                f"latch is permanent={stays}; mismatched digital readings refused={refused}")
+
+
+def check_dual_belief_sound() -> CheckResult:
+    from .datacentre_study import make_scenario
+    from .dual_sensor_study import run_episode
+    h = _m93_heuristic()
+    steps = outside = 0
+    for cond in ("noise5", "noise10", "A_cool_bias"):
+        for seed in range(6000, 6010):
+            trace: list = []
+            run_episode("dual_crashsafe", make_scenario(seed), cond, seed, h, trace=trace)
+            for temps, box, latched in trace:
+                if cond == "A_cool_bias" and not latched:
+                    continue  # before the latch the intersection is not guaranteed sound (pre-registered)
+                steps += 1
+                outside += any(not lo <= t <= hi for t, (lo, hi) in zip(temps, box))
+    return steps > 0 and outside == 0, (f"{steps} dual belief steps (correct bound; or after the latch with one biased sensor): "
+                                        f"true temperature outside the belief={outside}")
+
+
+def check_m9_5_study_frozen() -> CheckResult:
+    rep = _m95_study()
+    got = {c: {a: (v["success"], v["false_success_claims"], v["crashes"], v["unforced_crashes"], v["forced_crashes"],
+                   v["actions"], v["nodes"], v["rejections"], v["disagreements"]) for a, v in d.items()}
+           for c, d in rep["summary"].items()}
+    unchecked = sum(v["unchecked_actions"] for d in rep["summary"].values() for v in d.values())
+    return got == M95_FROZEN and unchecked == 0, f"study frozen={got == M95_FROZEN}; actions bypassing the executor={unchecked}"
+
+
+def check_m9_5_decision_applied() -> CheckResult:
+    from .dual_sensor_study import decide
+    rep = _m95_study()
+    d = rep["decision"]
+    ok = d == decide(rep["summary"]) and d["dual_crashsafe_adopted"] is True
+    return ok, (f"pre-registered rule: D1={d['D1_fewer_crashes']} D2={d['D2_still_safe']} D3={d['D3_useful']} "
+                f"(action ratio {d['action_ratio']}) D4={d['D4_one_biased_sensor']} S={d['S_safety']} "
+                f"-> dual_crashsafe adopted={d['dual_crashsafe_adopted']}")
+
+
+def check_m9_5_findings_reported() -> CheckResult:
+    s = _m95_study()["summary"]
+    rule_adds_nothing = all(s[c]["dual"]["crashes"] == s[c]["dual_crashsafe"]["crashes"] for c in ("noise5", "noise10"))
+    healthy_disagree = s["wrong_bound"]["dual"]["disagreements"]
+    common_fools = all(s["common_cool_bias"][a]["false_success_claims"] > 0 for a in s["common_cool_bias"])
+    exact_forced = s["exact"]["dual_crashsafe"]["forced_crashes"]
+    ok = rule_adds_nothing and healthy_disagree > 0 and common_fools and exact_forced > 0
+    return ok, (f"crash gain comes from the second sensor, not the crash rule (dual == dual_crashsafe crashes)={rule_adds_nothing}; "
+                f"healthy sensors disagree under a wrong bound in {healthy_disagree}/100 episodes; "
+                f"shared bias fools every agent={common_fools}; exact observations still have {exact_forced} unavoidable crash")
+
+
+def check_m9_5_seed_split_and_prereg() -> CheckResult:
+    import os
+    from .crash_study import EVAL_SEEDS as M94_EVAL
+    from .datacentre_study import DEV_SEEDS, EVAL_SEEDS as M9_EVAL
+    from .dual_sensor_study import EVAL_SEEDS
+    from .heuristic_study import EVAL_SEEDS as M92_EVAL, TRAIN_SEEDS
+    from .noisy_dc_study import EVAL_SEEDS as M93_EVAL
+    sets = [set(DEV_SEEDS), set(M9_EVAL), set(TRAIN_SEEDS), set(M92_EVAL), set(M93_EVAL), set(M94_EVAL), set(EVAL_SEEDS)]
+    disjoint = all(not (a & b) for i, a in enumerate(sets) for b in sets[i + 1:])
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "PREREG_M9_5.md")
+    if not os.path.exists(path):
+        return False, "docs/PREREG_M9_5.md missing"
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    missing = [k for k in ("D1", "D2", "D3", "D4", "6000–6099", "latch", "A_cool_bias", "common_cool_bias") if k not in text]
+    return disjoint and not missing, f"all M9-M9.5 seed sets pairwise disjoint={disjoint}; pre-registration missing terms={missing}"
+
+
 def build_checks() -> List[Tuple[str, Callable[[], CheckResult]]]:
     checks: List[Tuple[str, Callable[[], CheckResult]]] = [("V01 nominal_no_action", check_nominal_no_action)]
     n = 2
@@ -4172,6 +4306,18 @@ def build_checks() -> List[Tuple[str, Callable[[], CheckResult]]]:
         ("m9_4_prereg_decision_applied", check_m9_4_decision_applied),
         ("m9_4_exploratory_diagnostic_labelled", check_m9_4_exploratory_labelled),
         ("m9_4_seed_split_and_prereg", check_m9_4_seed_split_and_prereg),
+    ):
+        checks.append((f"V{n:02d} {name}", fn))
+        n += 1
+    # M9.5 (V240 onward): two temperature sensors per server
+    for name, fn in (
+        ("temp_belief_refactor_unchanged", check_temp_belief_refactor_unchanged),
+        ("dual_fusion_unit", check_dual_fusion_unit),
+        ("dual_belief_sound", check_dual_belief_sound),
+        ("m9_5_study_frozen", check_m9_5_study_frozen),
+        ("m9_5_prereg_decision_applied", check_m9_5_decision_applied),
+        ("m9_5_findings_reported", check_m9_5_findings_reported),
+        ("m9_5_seed_split_and_prereg", check_m9_5_seed_split_and_prereg),
     ):
         checks.append((f"V{n:02d} {name}", fn))
         n += 1
