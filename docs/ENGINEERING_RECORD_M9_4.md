@@ -1,6 +1,6 @@
 # RED QUEEN AI — Engineering Record, Milestone M9.4
 
-**Version:** 0.28.0 · **Date:** 2026-12-06 · **Status:** build-environment passed; Linux acceptance pending
+**Version:** 0.28.0 · **Date:** 2026-12-06 · **Status:** build-environment passed; Linux acceptance passed (2026-12-25)
 
 **Outcome: pre-registered result, negative, with a clear explanation.** A new planner rule, `forbid_crash`, makes the robust agent refuse plans that crash a server. It worked as designed:
 - **0 unforced crashes**, so the agent never crashed a server when its belief allowed a crash-free plan;
@@ -100,15 +100,11 @@ Safety: 0 actions bypassed the executor, and there were 0 heuristic fallbacks.
 
 ## 8. Linux acceptance (user's laptop)
 
-**Pending.** Run in the repository folder:
+**Passed on 2026-12-25** (Ubuntu, HP Victus, Python 3.14), at commit `960042a`:
 
-```
-git pull
-python3 -m unittest discover -s tests -v && python3 -m red_queen.validation
-python3 -m red_queen.crash_study
-```
-
-M9.4 is accepted when the output shows `Ran 429 tests ... OK` and `239/239 validation checks passed`. The study output should match §6.
+- `Ran 429 tests in 59.682s` then `OK`.
+- `239/239 validation checks passed` (full set, V01-V239).
+- `python3 -m red_queen.crash_study`: output **identical** to the build environment, checked with `diff` (every row of the table, the exploratory diagnostic 6/6, 8/8, 4/4, and the decision C2 = False, crash-safe not adopted).
 
 ## 9. Next milestone (candidates)
 
